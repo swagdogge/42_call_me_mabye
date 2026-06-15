@@ -1,0 +1,10 @@
+[project]
+name = "max2"
+version = "1.0.0"
+description = "Constrained decoding for function calling with LLMs"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "pydantic",
+    "regex",
+]
