@@ -35,11 +35,6 @@ class FunctionDefinition(BaseModel):
     returns: ReturnType
 
 
-class AllFunctions(BaseModel):
-    """Container for a list of function definitions."""
-    funcs: list[FunctionDefinition]
-
-
 # ---------------------------------------------------------------------------
 #  Schema → regex compiler
 # ---------------------------------------------------------------------------
@@ -60,8 +55,8 @@ _TYPE_PATTERNS: dict[str, bytes] = {
 class SchemaCompiler:
     """Compiles a list of function definitions into a regex pattern."""
 
-    def __init__(self, functions: AllFunctions) -> None:
-        self.functions = functions.funcs
+    def __init__(self, functions: list[FunctionDefinition]) -> None:
+        self.functions = functions
 
     def compile(self) -> bytes:
         """Build and return the combined bytes regex pattern."""
