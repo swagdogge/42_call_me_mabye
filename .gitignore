@@ -1,4 +1,3 @@
-# Python
 __pycache__/
 *.py[cod]
 *.pyo
@@ -6,11 +5,8 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 
-# Virtual environment
 .venv/
-
-# Output directory (generated at runtime)
 data/output/
+en.subject.pdf
 
-# Environment
 .env

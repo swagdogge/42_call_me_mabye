@@ -10,7 +10,6 @@ install:
 		UV=$$(command -v uv 2>/dev/null); \
 	fi
 	uv sync
-	uv pip install -e ./llm_sdk
 	uv pip install mypy flake8
 
 run:

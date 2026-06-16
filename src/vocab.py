@@ -8,7 +8,6 @@ Area code points starting at ``U+0100``.
 """
 
 from __future__ import annotations
-
 import json
 
 

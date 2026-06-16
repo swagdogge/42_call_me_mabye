@@ -1,4 +1,4 @@
-"""Entry point for the constrained‑decoding function‑calling pipeline."""
+"""Entry point for the constrained-decoding function-calling pipeline."""
 
 from __future__ import annotations
 
@@ -6,19 +6,20 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
 from time import time
+from typing import Any
 
 import llm_sdk
 from llm_sdk import Small_LLM_Model
+from pydantic import TypeAdapter
 
 from src.generator import ConstrainedGenerator
-from src.schema_compiler import AllFunctions, SchemaCompiler
+from src.regexer import FunctionDefinition, SchemaCompiler
 from src.vocab import load_vocab_bytes
 
 
 # ---------------------------------------------------------------------------
-#  Prompt templates
+#  Prompt template
 # ---------------------------------------------------------------------------
 
 _SYSTEM_PROMPT = (
@@ -31,12 +32,12 @@ _SYSTEM_PROMPT = (
     "DO NOT use JavaScript regex delimiters like /.../g. "
     "Just output the raw Python pattern. "
     "If your pattern requires backslashes "
-    "(like \\w or \\b), you MUST double-escape "
-    "them (e.g. \\\\w) because this is a JSON string."
+    r"(like \w or \b), you MUST double-escape "
+    r"them (e.g. \\w) because this is a JSON string."
 )
 
 
-def build_full_prompt(prompt_text: str, funcs_json_str: str) -> str:
+def _build_prompt(prompt_text: str, funcs_json_str: str) -> str:
     """Assemble the complete model prompt using the Qwen chat template."""
     system = _SYSTEM_PROMPT.format(functions=funcs_json_str)
     return (
@@ -47,7 +48,7 @@ def build_full_prompt(prompt_text: str, funcs_json_str: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-#  Argument parser
+#  CLI
 # ---------------------------------------------------------------------------
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -55,7 +56,7 @@ def _build_parser() -> argparse.ArgumentParser:
         description="Constrained decoding for LLM function calling.",
     )
     parser.add_argument(
-        "--functions_definition",
+        "--functions-definition",
         default="data/input/functions_definition.json",
         metavar="PATH",
         help="Path to the function-definitions JSON file "
@@ -86,40 +87,28 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 # ---------------------------------------------------------------------------
-#  File I/O helpers
+#  File I/O
 # ---------------------------------------------------------------------------
 
-def _load_json(path_str: str) -> Any:
-    path = Path(path_str)
+def _load_json(path: str | Path) -> Any:
+    path = Path(path)
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
+        return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        print(f"Error: file not found — {path.resolve()}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(f"Error: file not found — {path.resolve()}")
     except json.JSONDecodeError as e:
-        print(
-            f"Error: invalid JSON in {path.resolve()} — {e}",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        sys.exit(f"Error: invalid JSON in {path.resolve()} — {e}")
     except OSError as e:
-        print(f"Error: cannot read {path.resolve()} — {e}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(f"Error: cannot read {path.resolve()} — {e}")
 
 
-def _write_json(data: Any, path_str: str) -> None:
-    path = Path(path_str)
+def _write_json(data: Any, path: str | Path) -> None:
+    path = Path(path)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     except OSError as e:
-        print(
-            f"Error: cannot write to {path.resolve()} — {e}",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        sys.exit(f"Error: cannot write to {path.resolve()} — {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -127,90 +116,50 @@ def _write_json(data: Any, path_str: str) -> None:
 # ---------------------------------------------------------------------------
 
 def main() -> None:
-    print("Hello!")
-    start_time = time()
-    parser = _build_parser()
-    args = parser.parse_args()
+    start = time()
+    args = _build_parser().parse_args()
 
+    # --- Load and validate inputs ---
     funcs_json = _load_json(args.functions_definition)
     try:
-        functions = AllFunctions.model_validate({"funcs": funcs_json})
+        functions = TypeAdapter(list[FunctionDefinition]).validate_python(funcs_json)
     except Exception as e:
-        print(
-            f"Error: invalid function definition schema — {e}",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        sys.exit(f"Error: invalid function definition schema — {e}")
 
     prompts_raw = _load_json(args.input)
     if not isinstance(prompts_raw, list):
-        print(
-            "Error: input file must contain a JSON array.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        sys.exit("Error: input file must contain a JSON array.")
 
+    # --- Initialise model and generator ---
     try:
         llm: Small_LLM_Model = llm_sdk.Small_LLM_Model()
+        vocab_bytes = load_vocab_bytes(llm.get_path_to_vocab_file())
+        schema_pattern = SchemaCompiler(functions).compile()
     except Exception as e:
-        print(f"Error: failed to load LLM — {e}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(f"Error: setup failed — {e}")
 
-    try:
-        vocab_path = llm.get_path_to_vocab_file()
-        vocab_bytes = load_vocab_bytes(vocab_path)
-    except Exception as e:
-        print(f"Error: failed to load vocabulary — {e}", file=sys.stderr)
-        sys.exit(1)
-
-    try:
-        compiler = SchemaCompiler(functions)
-        schema_pattern = compiler.compile()
-    except Exception as e:
-        print(f"Error: schema compilation failed — {e}", file=sys.stderr)
-        sys.exit(1)
-
-    generator = ConstrainedGenerator(
-        llm=llm,
-        schema_pattern=schema_pattern,
-        vocab_bytes=vocab_bytes,
-    )
-
+    generator = ConstrainedGenerator(llm=llm, schema_pattern=schema_pattern, vocab_bytes=vocab_bytes)
     funcs_json_str = json.dumps(funcs_json, indent=2)
+
+    # --- Run prompts ---
     results: list[dict[str, Any]] = []
-
     for idx, item in enumerate(prompts_raw):
-
         if not isinstance(item, dict) or "prompt" not in item:
-            print(
-                f"Warning: skipping malformed item at index {idx}: {item!r}",
-                file=sys.stderr,
-            )
+            print(f"Warning: skipping malformed item at index {idx}: {item!r}", file=sys.stderr)
             continue
 
         prompt_text: str = item["prompt"]
-        print(f" Working on prompt {idx + 1}: \"{prompt_text}\" ({round(time() - start_time)} seconds passed since program start)")
-        formatted = build_full_prompt(prompt_text, funcs_json_str)
+        elapsed = f"{round(time() - start)}s"
+        print(f'  [{elapsed}] Prompt {idx + 1}: "{prompt_text}"')
 
         try:
-            response = generator.generate(
-                formatted, max_tokens=args.max_tokens,
-            )
-        except Exception as e:
-            print(
-                f"Error: generation failed for prompt {prompt_text!r} — {e}",
-                file=sys.stderr,
-            )
-            continue
-
-        try:
+            response = generator.generate(_build_prompt(prompt_text, funcs_json_str), max_tokens=args.max_tokens)
             parsed = json.loads(response)
         except json.JSONDecodeError as e:
-            print(
-                f"Error: generated output is not valid JSON for prompt "
-                f"{prompt_text!r} — {e}\n  Output: {response!r}",
-                file=sys.stderr,
-            )
+            print(f"Error: invalid JSON output for {prompt_text!r} — {e}\n  Output: {response!r}", file=sys.stderr)
+            continue
+        except Exception as e:
+            print(f"Error: generation failed for {prompt_text!r} — {e}", file=sys.stderr)
             continue
 
         results.append({
@@ -220,10 +169,7 @@ def main() -> None:
         })
 
     _write_json(results, args.output)
-    print(
-        f"Done — processed {len(results)} prompts in {round(time() - start_time)} seconds, "
-        f"results written to {Path(args.output).resolve()}",
-    )
+    print(f"Done — {len(results)} results written to {Path(args.output).resolve()} ({round(time() - start)}s)")
 
 
 if __name__ == "__main__":

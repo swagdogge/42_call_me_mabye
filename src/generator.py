@@ -39,16 +39,12 @@ class ConstrainedGenerator:
         *,
         max_tokens: int = 150,
     ) -> str:
-        self.llm.reset_kv_cache()
         input_ids = self.llm.encode(prompt_text).tolist()[0]
         all_ids: list[int] = list(input_ids)
         generated_ids: list[int] = []
         generated_bytes = bytearray()
 
         for step in range(max_tokens):
-            if self._regex.fullmatch(bytes(generated_bytes), partial=False):
-                break
-
             logits = self.llm.get_logits_from_input_ids(all_ids)
 
             valid_ids = self._get_valid_tokens(bytes(generated_bytes))
@@ -84,11 +80,4 @@ class ConstrainedGenerator:
 
     @staticmethod
     def _select_best(valid_ids: list[int], logits: list[float]) -> int:
-        best = valid_ids[0]
-        best_val = logits[best]
-        for tid in valid_ids[1:]:
-            v = logits[tid]
-            if v > best_val:
-                best_val = v
-                best = tid
-        return best
+        return max(valid_ids, key=lambda tid: logits[tid])
