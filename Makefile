@@ -1,4 +1,4 @@
-.PHONY: install, run, debug, clean, lint, lint-strict
+.PHONY: install run debug clean lint lint-strict
 
 UV := $(shell command -v uv 2>/dev/null)
 ARGS := $(wordlist 2, 999, $(MAKECMDGOALS))
@@ -10,7 +10,11 @@ install:
 		UV=$$(command -v uv 2>/dev/null); \
 	fi
 	uv sync
-	uv pip install mypy flake8
+	uv pip install \
+		torch \
+		transformers \
+		huggingface-hub \
+		mypy flake8
 
 run:
 	@echo $(ARGS)
@@ -35,8 +39,8 @@ clean:
 	find . -name "*.pyo" -delete
 
 lint:
-	uv run flake8 src/*.py
-	uv run mypy src/ --warn-return-any \
+	uv run flake8 .
+	uv run mypy . --warn-return-any \
 	--warn-unused-ignores \
 	--ignore-missing-imports \
 	--disallow-untyped-defs \
@@ -44,5 +48,5 @@ lint:
 	--follow-imports=silent
 
 lint-strict:
-	uv run flake8 src/*.py
-	uv run mypy src/ --strict --follow-imports=silent
+	uv run flake8 .
+	uv run mypy . --strict
