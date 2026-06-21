@@ -30,7 +30,7 @@ With custom file paths:
 
 ```bash
 uv run python -m src \
-  --functions_definition data/input/functions_definition.json \
+  --functions_definition data/input/function_definitions.json \
   --input data/input/function_calling_tests.json \
   --output data/output/function_calling_results.json
 ```
