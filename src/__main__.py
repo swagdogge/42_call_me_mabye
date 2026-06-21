@@ -49,7 +49,7 @@ def _build_prompt(prompt_text: str, funcs_json_str: str) -> str:
     """Assemble the complete model prompt using the Qwen chat template.
 
     Args:
-        prompt_text: The user's natural-language request.
+        prompt_text: The user's natural language request.
         funcs_json_str: JSON string of available function definitions.
 
     Returns:
