@@ -77,7 +77,7 @@ This guarantees that every generated output is both syntactically valid JSON and
 
 ## Challenges Faced
 
-- **Token-to-byte mapping**: The Qwen model uses GPT-2 byte-level BPE where some byte values map to Unicode private use area code points. Correctly reversing this mapping was essential for byte-level regex matching.
+- **Token-to-byte mapping**: The Qwen model uses GPT-2 byte level BPE where some byte values map to Unicode private use area code points. Correctly reversing this mapping was essential for byte level regex matching.
 - **Schema regex complexity**: Supporting multiple function definitions with varying parameter sets requires careful regex construction to avoid ambiguity.
 - **Generation stuck states**: When no valid token passes the regex constraint, the system detects this and reports an error rather than looping forever.
 
